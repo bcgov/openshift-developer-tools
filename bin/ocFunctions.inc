@@ -2186,7 +2186,7 @@ function getAllowLists()
     fi
 
     for project in ${projects}; do
-      allowLists=$(oc -n ${project} --context=${context} get route --template '{{ range $item := .items }}{{ range $key,$value := .metadata.annotations }}{{ if (eq $key "haproxy.router.openshift.io/ip_whitelist") }}{{ printf "%s,%s\n" $item.metadata.name $value }}{{ end }}{{ end }}{{end}}')
+      allowLists=$(oc -n ${project} --context=${context} get route --template '{{ range $item := .items }}{{ range $key,$value := .metadata.annotations }}{{ if (eq $key "haproxy.router.openshift.io/ip_allowlist) }}{{ printf "%s,%s\n" $item.metadata.name $value }}{{ end }}{{ end }}{{end}}')
       if [ ! -z "${allowLists}" ]; then
         echoWarning \\n"${project}:"
         echo -e "NAME:,ALLOW LIST:\n${allowLists}" | column -t -s ,
