@@ -43,30 +43,8 @@ generateBuildConfigs() {
     _buildConfig="${_template_basename}${BUILD_CONFIG_SUFFIX}"
     _searchPath=$(echo $(getDirectory "${_template}") | sed 's~\(^.*/openshift\).*~\1~')
 
-    if [ ! -z "${PROFILE}" ] && [ "${PROFILE}" != "${_defaultProfileName}" ]; then
-      _paramFileName="${_template_basename}.${PROFILE}"
-    else
-      _paramFileName="${_template_basename}"
-    fi
-
-    PARAMFILE=$(find ${_searchPath} -name "${_paramFileName}.param")
-    if [ ! -z "${APPLY_LOCAL_SETTINGS}" ]; then
-      LOCALPARAM=$(find ${_searchPath} -name "${_paramFileName}.local.param")
-    fi
-
-    if [ -f "${PARAMFILE}" ]; then
-      PARAMFILE="--param-file=${PARAMFILE}"
-    else
-      PARAMFILE=""
-    fi
-
-    if [ -f "${LOCALPARAM}" ]; then
-      LOCALPARAM="--param-file=${LOCALPARAM}"
-    else
-      LOCALPARAM=""
-    fi
-
-    oc -n ${TOOLS} process --local --filename=${_template} ${LOCALPARAM} ${PARAMFILE} > ${_buildConfig}
+    loadTemplateParameterFiles "${_searchPath}" "${_template_basename}"
+    oc -n ${TOOLS} process --local --filename=${_template} "${paramFileArgs[@]}" > ${_buildConfig}
     exitOnError
   done
 }

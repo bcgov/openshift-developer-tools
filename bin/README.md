@@ -201,7 +201,20 @@ Settings profiles are loaded between the default settings (`settings.sh`) and th
 
 Settings profiles work exactly like the other settings files.  To define a settings profile you simply have to create a file with the profile name; `settings.<ProfileName>.sh`.  The scripts will automatically detect the profiles and prompt you to either use them or ignore them.
 
-Scripts that support profiles will expose a `-p <profile>` (lower case p) flag to allow you to load a named profile setting, and a `-P` (upper case P) flag it allow you to use you default settings.
+Use `-p <profile>` to load a named profile or `-P` to use the default settings.
+
+Builds, deployments and Jenkins pipelines inherit parameters from the default profile. A named profile only needs to define the values it changes. Missing parameter files are skipped.
+
+For example, `genDepls.sh -p blue -e dev -l` applies the following files to `api-deploy.yaml` in order. Each file overrides matching keys from earlier files.
+
+1. `api-deploy.param`
+2. `api-deploy.dev.param`
+3. `api-deploy.local.param`
+4. `api-deploy.blue.param`
+5. `api-deploy.blue.dev.param`
+6. `api-deploy.blue.local.param`
+
+Local files apply only with `-l`. Only deployments use environment-specific files. A deployment's `*.overrides.sh` receives the inherited parameters and can still override them. For a pipeline, `Jenkinsfile.blue.pipeline.param` overrides `Jenkinsfile.pipeline.param`.
 
 Refer to the help (`-h`) output of the scripts for more details.
 

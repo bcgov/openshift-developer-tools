@@ -68,74 +68,31 @@ generateConfigs() {
       . ${_componentSettings}
     fi
 
-    if [ ! -z "${PROFILE}" ] && [ "${PROFILE}" != "${_defaultProfileName}" ]; then
-      _paramFileName="${_template_basename}.${PROFILE}"
-    else
-      _paramFileName="${_template_basename}"
-    fi
-
-    PARAMFILE=$(find ${_searchPath} -name "${_paramFileName}.param")
-    ENVPARAM=$(find ${_searchPath} -name "${_paramFileName}.${DEPLOYMENT_ENV_NAME}.param")
-
-    if [ ! -z "${APPLY_LOCAL_SETTINGS}" ]; then
-      LOCALPARAM=$(find ${_searchPath} -name "${_paramFileName}.local.param")
-    fi
-
-    # echoWarning "_template: ${_template}"
-    # echoWarning "_template_basename: ${_template_basename}"
-    # echoWarning "_deploymentConfig: ${_deploymentConfig}"
-    # echoWarning "_searchPath: ${_searchPath}"
-    # echoWarning PARAM_OVERRIDE_SCRIPT: \"${PARAM_OVERRIDE_SCRIPT}\"
-    # echoWarning "_componentSettings: ${_componentSettings}"
-    # echoWarning "_paramFileName: ${_paramFileName}"
-    # echoWarning "PARAMFILE: ${PARAMFILE}"
-    # echoWarning "ENVPARAM: ${ENVPARAM}"
-    # echoWarning "LOCALPARAM: ${LOCALPARAM}"
-    # exit 1
-
-    # Used to inject variables from parameter files into override scripts
-    unset overrideScriptVars
-
-    if [ -f "${PARAMFILE}" ]; then
-      overrideScriptVars="${overrideScriptVars:+~}$(readConf -f -d '\~' ${PARAMFILE})"
-      PARAMFILE="--param-file=${PARAMFILE}"
-    else
-      PARAMFILE=""
-    fi
-
-    if [ -f "${ENVPARAM}" ]; then
-      overrideScriptVars+="${overrideScriptVars:+~}$(readConf -f -d '\~' ${ENVPARAM})"
-      ENVPARAM="--param-file=${ENVPARAM}"
-    else
-      ENVPARAM=""
-    fi
-
-    if [ -f "${LOCALPARAM}" ]; then
-      overrideScriptVars+="${overrideScriptVars:+~}$(readConf -f -d '\~' ${LOCALPARAM})"
-      LOCALPARAM="--param-file=${LOCALPARAM}"
-    else
-      LOCALPARAM=""
-    fi
-
-    # echoWarning "overrideScriptVars: ${overrideScriptVars}"
-    # exit 1
+    loadTemplateParameterFiles "${_searchPath}" "${_template_basename}" "${DEPLOYMENT_ENV_NAME}"
 
     # Parameter overrides can be defined for individual deployment templates at the root openshift folder level ...
-    if [ ! -z ${PARAM_OVERRIDE_SCRIPT} ] && [ -f ${PARAM_OVERRIDE_SCRIPT} ]; then
-      # Read the TSV key=value pairs into an array ...
-      IFS='~' read -ra overrideScriptVarsArray <<< "${overrideScriptVars}"
+    if [ -f "${PARAM_OVERRIDE_SCRIPT}" ]; then
+      # env uses the last value for a key, the reverse of oc process.
+      overrideScriptVarsArray=()
+      for ((i=${#paramFileArgs[@]}-1; i>=0; i--)); do
+        while IFS= read -r _param; do
+          if [[ "${_param}" == *=* ]]; then
+            overrideScriptVarsArray+=("${_param}")
+          fi
+        done < <(readConf "${paramFileArgs[i]#--param-file=}")
+      done
       echo -e "Loading parameter overrides for ${deploy} ..."
-      SPECIALDEPLOYPARM+=" $(env "${overrideScriptVarsArray[@]}" ${PARAM_OVERRIDE_SCRIPT})"
+      SPECIALDEPLOYPARM+=" $(env "${overrideScriptVarsArray[@]}" "${PARAM_OVERRIDE_SCRIPT}")"
     fi
 
     if updateOperation; then
       echoWarning "Preparing deployment configuration for update/replace, removing any 'Secret' objects so existing values are left untouched ..."
-      oc -n ${_projectName} process  --local --filename=${_template} ${SPECIALDEPLOYPARM} ${LOCALPARAM} ${ENVPARAM} ${PARAMFILE} \
+      oc -n ${_projectName} process  --local --filename=${_template} ${SPECIALDEPLOYPARM} "${paramFileArgs[@]}" \
       | jq 'del(.items[] | select(.kind== "Secret"))' \
       > ${_deploymentConfig}
       exitOnError
     elif createOperation; then
-      oc -n ${_projectName}  process  --local --filename=${_template} ${SPECIALDEPLOYPARM} ${LOCALPARAM} ${ENVPARAM} ${PARAMFILE} > ${_deploymentConfig}
+      oc -n ${_projectName}  process  --local --filename=${_template} ${SPECIALDEPLOYPARM} "${paramFileArgs[@]}" > ${_deploymentConfig}
       exitOnError
     else
       echoError "\nUnrecognized operation, $(getOperation).  Unable to process template.\n"

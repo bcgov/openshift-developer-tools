@@ -635,6 +635,48 @@ isDeploymentConfig() {
   fi
 }
 
+initParameterFiles() {
+  paramFileArgs=()
+  # The default profile has no suffix in parameter filenames.
+  paramProfiles=("")
+  if [ -z "${IGNORE_PROFILES}" ] && [ -n "${PROFILE}" ] && [ "${PROFILE}" != "${_defaultProfileName:-default}" ]; then
+    paramProfiles+=("${PROFILE}")
+  fi
+}
+
+# oc process keeps the first value for each key. Prepend each more specific
+# file so that the named profile can override inherited values.
+addParameterFile() {
+  local _file=${1} _arg
+  if [ -f "${_file}" ]; then
+    # A profile and an environment can share a name (e.g. dev).
+    local _args=("--param-file=${_file}")
+    for _arg in "${paramFileArgs[@]}"; do
+      if [ "${_arg}" != "--param-file=${_file}" ]; then
+        _args+=("${_arg}")
+      fi
+    done
+    paramFileArgs=("${_args[@]}")
+  fi
+}
+
+loadTemplateParameterFiles() {
+  local _searchPath=${1} _templateName=${2} _environment=${3}
+  local _name _profile
+
+  initParameterFiles
+  for _profile in "${paramProfiles[@]}"; do
+    _name="${_templateName}${_profile:+.${_profile}}"
+    addParameterFile "$(find "${_searchPath}" -name "${_name}.param")"
+    if [ -n "${_environment}" ]; then
+      addParameterFile "$(find "${_searchPath}" -name "${_name}.${_environment}.param")"
+    fi
+    if [ -n "${APPLY_LOCAL_SETTINGS}" ]; then
+      addParameterFile "$(find "${_searchPath}" -name "${_name}.local.param")"
+    fi
+  done
+}
+
 getPipelineParameterFileOutputPath () {
   _jenkinsFile=${1}
   _localOutputDir=${2}
@@ -1346,10 +1388,10 @@ readConf(){
     fi
 
     configFile=${1}
-    if [ -f ${configFile} ]; then
+    if [ -f "${configFile}" ]; then
       # Read in the config minus any comments ...
       echo -e \\n"Reading config from ${configFile} ..." >&2
-      _value=$(sed '/^[[:blank:]]*#/d;s/#.*//' ${configFile})
+      _value=$(sed '/^[[:blank:]]*#/d;s/#.*//' "${configFile}")
 
       if [ ! -z ${flatten} ]; then
         # flatten into a single line delimited string ...

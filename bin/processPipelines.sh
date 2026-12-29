@@ -25,34 +25,27 @@ JENKINS_FILES=$(getJenkinsFiles)
 # done
 # exit 1
 
-# Local params file path MUST be relative...Hack!
-_localParamsDir=openshift
-
 # Process the pipeline for each one ...
 for _jenkinsFile in ${JENKINS_FILES}; do
   echo -e \\n"Processing Jenkins Pipeline; ${_jenkinsFile}  ..."
 
   _template="${PIPELINE_JSON}"
-  _defaultParams=$(getPipelineParameterFileOutputPath "${_jenkinsFile}")
   _output="${_jenkinsFile}-pipeline${BUILD_CONFIG_SUFFIX}"
 
-  if [ ! -z "${APPLY_LOCAL_SETTINGS}" ]; then
-    _localParams=$(getPipelineParameterFileOutputPath "${_jenkinsFile}" "${_localParamsDir}")
-  fi
+  initParameterFiles
+  for _profile in "${paramProfiles[@]}"; do
+    addParameterFile "$(PROFILE="${_profile}" getPipelineParameterFileOutputPath "${_jenkinsFile}")"
+    if [ -n "${APPLY_LOCAL_SETTINGS}" ]; then
+      _localParams=$(PROFILE="${_profile}" getPipelineParameterFileOutputPath "${_jenkinsFile}" openshift)
+      # genPipelineParams.sh writes local files in the current openshift directory.
+      if [ ! -f "${_localParams}" ]; then
+        _localParams=$(PROFILE="${_profile}" getPipelineParameterFileOutputPath "${_jenkinsFile}" .)
+      fi
+      addParameterFile "${_localParams}"
+    fi
+  done
 
-  if [ -f "${_defaultParams}" ]; then
-    _defaultParams="--param-file=${_defaultParams}"
-  else
-    _defaultParams=""
-  fi
-
-  if [ -f "${_localParams}" ]; then
-    _localParams="--param-file=${_localParams}"
-  else
-    _localParams=""
-  fi
-
-  oc -n ${TOOLS} process --local --filename=${_template} ${_localParams} ${_defaultParams} > ${_output}
+  oc -n ${TOOLS} process --local --filename=${_template} "${paramFileArgs[@]}" > ${_output}
   exitOnError
 done
 
